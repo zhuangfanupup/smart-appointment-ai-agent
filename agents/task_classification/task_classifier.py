@@ -12,7 +12,7 @@
 3. 提供清晰的分类结果和置信度
 """
 
-from langchain.prompts import PromptTemplate
+from langchain_core.prompts import PromptTemplate
 from langchain_core.language_models.chat_models import BaseChatModel
 from typing import Dict, Any
 
@@ -62,6 +62,10 @@ class TaskClassifier:
             str: 分类结果 ('appointment', 'query', 'pay', 'statistics', 'other')
         """
         try:
+            rule_based = self._classify_by_keywords(task)
+            if rule_based:
+                return rule_based
+
             category_msg = await self.chain.ainvoke({"task": task})
             category = category_msg.content.strip().lower()
             
@@ -76,6 +80,36 @@ class TaskClassifier:
             print(f"任务分类失败: {str(e)}")
             return 'other'  # 发生错误时默认归类为其他
     
+    def _classify_by_keywords(self, task: str) -> str | None:
+        """Deterministic first pass for core business intents."""
+        text = (task or "").lower()
+        appointment_keywords = [
+            "\u9884\u7ea6", "\u9884\u5b9a", "\u5b89\u6392", "\u660e\u5929",
+            "\u4eca\u5929", "\u4e0b\u5348", "\u4e0a\u5348", "\u665a\u4e0a",
+            "appointment", "book", "reserve",
+        ]
+        consultation_keywords = [
+            "\u6309\u6469", "\u63a8\u62ff", "\u80a9\u9888", "\u8db3\u5e95",
+            "\u5168\u8eab", "\u80cc\u90e8", "\u670d\u52a1", "\u4ef7\u683c",
+            "\u591a\u5c11\u94b1", "\u6548\u679c", "\u8425\u4e1a",
+            "\u5730\u5740", "\u6280\u5e08", "\u9879\u76ee",
+            "massage", "price", "service",
+        ]
+        payment_keywords = ["\u652f\u4ed8", "\u4ed8\u6b3e", "\u7ed3\u8d26", "pay"]
+        statistics_keywords = ["\u7edf\u8ba1", "\u5b8c\u6210", "\u62a5\u8868", "\u6570\u636e"]
+
+        if any(keyword in text for keyword in payment_keywords):
+            return "pay"
+        if any(keyword in text for keyword in statistics_keywords):
+            return "statistics"
+        if any(keyword in text for keyword in appointment_keywords) and any(
+            keyword in text for keyword in consultation_keywords
+        ):
+            return "appointment"
+        if any(keyword in text for keyword in consultation_keywords):
+            return "query"
+        return None
+
     def get_category_description(self, category: str) -> str:
         """获取分类类别的描述信息"""
         descriptions = {

@@ -285,9 +285,10 @@ class AppointmentProcessor:
         else:
             return self.message_builder.create_save_failure_message()
     
-    async def handle_incomplete_info(self, data: Dict[str, Any], appointment_history: Dict[str, Any]) -> AsyncGenerator[str, None]:
+    async def handle_incomplete_info(self, data: Dict[str, Any], appointment_history: Dict[str, Any] = None) -> AsyncGenerator[str, None]:
         """处理信息不完整的情况"""
         # 确定缺失的信息
+        appointment_history = appointment_history or data
         missing = []
         technician_name = appointment_history.get("technician_name")
         

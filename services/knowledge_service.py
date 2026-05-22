@@ -5,6 +5,7 @@ import faiss
 from typing import List, Dict, Tuple, Optional
 from db.db_router import DatabaseRouter
 from .text_embedding import embed_input
+from config.model_provider import has_embedding_config
 import logging
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,7 @@ class KnowledgeService:
         self.index = None
         self.document_ids = []  # 维护文档ID与索引位置的映射
         self.initialized = False
+        self.embedding_available = has_embedding_config()
         
         # 默认知识库内容
         self.default_knowledge = [
@@ -87,6 +89,11 @@ class KnowledgeService:
                 logger.info(f"从数据库加载了 {len(existing_docs)} 条知识")
             
             # 构建向量索引
+            if not self.embedding_available:
+                logger.warning("Embedding configuration is missing or still uses placeholders; vector index is disabled.")
+                self.initialized = True
+                return
+
             await self._build_vector_index()
             self.initialized = True
             logger.info("知识库服务初始化完成")
@@ -101,7 +108,7 @@ class KnowledgeService:
             try:
                 # 生成嵌入向量
                 text_for_embedding = f"{knowledge['content']} {' '.join(knowledge['keywords'])}"
-                embedding = embed_input(text_for_embedding)
+                embedding = embed_input(text_for_embedding) if self.embedding_available else None
                 
                 # 保存到数据库
                 self.db.add_document(
@@ -160,7 +167,10 @@ class KnowledgeService:
         """搜索相关文档"""
         if not self.initialized or self.index is None:
             logger.warning("知识库服务未初始化或索引不可用")
-            return []
+            docs = self.db.search_documents_by_content(query)
+            if category:
+                docs = [doc for doc in docs if doc.get('category') == category]
+            return docs[:top_k]
 
         try:
             # 生成查询的嵌入向量
@@ -203,13 +213,14 @@ class KnowledgeService:
             
             # 生成嵌入向量
             text_for_embedding = f"{content} {' '.join(keywords)}"
-            embedding = embed_input(text_for_embedding)
+            embedding = embed_input(text_for_embedding) if self.embedding_available else None
             
             # 保存到数据库
             doc_id = self.db.add_document(content, category, keywords, embedding)
             
             # 重建索引
-            await self._build_vector_index()
+            if self.embedding_available:
+                await self._build_vector_index()
             
             logger.info(f"成功添加文档 {doc_id}: {content[:50]}...")
             return True

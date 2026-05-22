@@ -64,7 +64,7 @@ class UserBehaviorService:
         """更新用户偏好"""
         try:
             return self.user_behavior_repo.update_user_preference(
-                user_id, preference_type, preference_value, confidence_score
+                user_id, preference_type, preference_value
             )
         except Exception as e:
             logger.error(f"更新用户偏好失败：{e}")

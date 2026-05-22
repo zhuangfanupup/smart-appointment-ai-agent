@@ -22,6 +22,7 @@ load_dotenv()
 
 CHAT_PROVIDERS = {"openai", "qwen", "deepseek", "zhipu", "openai-compatible"}
 EMBEDDING_PROVIDERS = {"openai", "qwen", "zhipu", "openai-compatible"}
+PLACEHOLDER_MARKERS = ("your_", "_here")
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -32,6 +33,41 @@ def _env(name: str, default: str | None = None) -> str | None:
 def get_model_provider() -> str:
     """Return configured provider, defaulting to Azure for backward compatibility."""
     return (_env("MODEL_PROVIDER", "azure") or "azure").strip().lower()
+
+
+def _is_real_value(value: str | None) -> bool:
+    if not value:
+        return False
+    lowered = value.strip().lower()
+    return not any(marker in lowered for marker in PLACEHOLDER_MARKERS)
+
+
+def has_embedding_config() -> bool:
+    """Return whether embedding configuration is usable enough to make API calls."""
+    provider = (_env("EMBEDDING_PROVIDER") or get_model_provider()).strip().lower()
+
+    if provider == "azure":
+        return all(
+            _is_real_value(_env(name))
+            for name in (
+                "AZURE_OPENAI_API_KEY",
+                "AZURE_OPENAI_ENDPOINT_EMBEDDING",
+                "AZURE_OPENAI_DEPLOYMENT_EMBEDDING",
+            )
+        )
+
+    if provider in EMBEDDING_PROVIDERS:
+        api_key = _env("EMBEDDING_API_KEY") or _env("LLM_API_KEY")
+        base_url = _env("EMBEDDING_BASE_URL") or _env("LLM_BASE_URL")
+        model = _env("EMBEDDING_MODEL")
+        return (
+            _is_real_value(api_key)
+            and _is_real_value(base_url)
+            and base_url.strip().startswith(("http://", "https://"))
+            and _is_real_value(model)
+        )
+
+    return False
 
 
 def create_chat_model(temperature: float = 0):

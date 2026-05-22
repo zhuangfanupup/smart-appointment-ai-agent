@@ -58,3 +58,8 @@ Thumbs.db
 
 # --- Jupyter ---
 .ipynb_checkpoints/
+
+# --- Local personal artifacts ---
+resume_*.png
+resume_*.html
+scripts/build_resume_docx.py

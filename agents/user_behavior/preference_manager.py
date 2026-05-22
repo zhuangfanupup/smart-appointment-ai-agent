@@ -11,6 +11,7 @@
 from typing import Dict, Any, Optional
 from datetime import datetime
 import logging
+import json
 
 
 class PreferenceManager:
@@ -35,6 +36,39 @@ class PreferenceManager:
         else:
             # 如果没有service，返回None（应该在组件初始化时提供适当的处理）
             return None
+
+    def save_preferences(self, user_id: str, preferences: Dict[str, Any]) -> bool:
+        """Save explicit preferences for a user."""
+        try:
+            for key, value in preferences.items():
+                if not isinstance(value, str):
+                    value = json.dumps(value, ensure_ascii=False)
+                self.behavior_db.update_user_preference(user_id, key, value)
+            return True
+        except Exception as e:
+            self.logger.error(f"Save preferences failed: {e}")
+            return False
+
+    def get_preferences(self, user_id: str) -> Dict[str, Any]:
+        """Return preferences as a simple key/value mapping."""
+        try:
+            rows = self.behavior_db.get_user_preferences(user_id)
+            result = {}
+            for row in rows:
+                value = row["preference_value"]
+                if isinstance(value, str):
+                    try:
+                        value = json.loads(value)
+                    except json.JSONDecodeError:
+                        pass
+                result[row["preference_type"]] = value
+            return result
+        except Exception as e:
+            self.logger.error(f"Get preferences failed: {e}")
+            return {}
+
+    def update_preferences(self, user_id: str, preferences: Dict[str, Any]) -> bool:
+        return self.save_preferences(user_id, preferences)
     
     def update_preferences_from_appointment(self, action_data: Dict[str, Any], technician_id: int = None):
         """
